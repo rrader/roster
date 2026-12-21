@@ -203,7 +203,7 @@ LESSONS_SCHEDULE = {
     },
 }
 
-ACCESS_KEY = "ARU3I9VD"
+ACCESS_KEY = "P4WXJWN3"
 
 # Django allauth settings
 SITE_ID = 1
