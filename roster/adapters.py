@@ -22,23 +22,31 @@ class SchoolGoogleAccountAdapter(DefaultSocialAccountAdapter):
         allowed_domain = get_allowed_google_domain()
 
         if not email or not email.endswith(f'@{allowed_domain}'):
-            workplace_id = request.COOKIES.get('WorkplaceId', '')
-            raise ImmediateHttpResponse(
-                render(
-                    request,
-                    'index.html',
-                    {
-                        'error': True,
-                        'errortext': (
-                            f'Дозволено вхід лише через шкільний Google-акаунт (@{allowed_domain}). '
-                            f'Ви обрали: {email or "невідомий акаунт"}'
-                        ),
-                        'has_access_key': False,
-                        'workplace_id': workplace_id,
-                        'google_login_url': build_google_login_url(workplace_id=workplace_id),
-                    },
-                )
+            is_whitelisted_external = bool(
+                email
+                and User.objects.filter(
+                    email__iexact=email,
+                    profile__allow_external_google_email=True,
+                ).exists()
             )
+            if not is_whitelisted_external:
+                workplace_id = request.COOKIES.get('WorkplaceId', '')
+                raise ImmediateHttpResponse(
+                    render(
+                        request,
+                        'index.html',
+                        {
+                            'error': True,
+                            'errortext': (
+                                f'Дозволено вхід лише через шкільний Google-акаунт (@{allowed_domain}). '
+                                f'Ви обрали: {email or "невідомий акаунт"}'
+                            ),
+                            'has_access_key': False,
+                            'workplace_id': workplace_id,
+                            'google_login_url': build_google_login_url(workplace_id=workplace_id),
+                        },
+                    )
+                )
 
         if sociallogin.is_existing:
             return

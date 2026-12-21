@@ -233,7 +233,6 @@ SOCIALACCOUNT_PROVIDERS = {
         ],
         'AUTH_PARAMS': {
             'access_type': 'online',
-            'hd': GOOGLE_ALLOWED_DOMAIN,
         },
         'APP': {
             'client_id': os.environ.get('GOOGLE_OAUTH_CLIENT_ID', ''),

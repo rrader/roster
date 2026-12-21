@@ -140,6 +140,23 @@ class GoogleAuthAndAccessKeyTests(TestCase):
             adapter.pre_social_login(req, sl)
         self.assertIn('ortlyc.kyiv.ua', ctx.exception.response.content.decode('utf-8'))
 
+    def test_adapter_allows_whitelisted_external_google_email(self):
+        existing = User.objects.create_user(
+            username='tshevchenko19',
+            first_name='Тарас',
+            last_name='Шевченко',
+            email='antigluk@gmail.com',
+        )
+        UserProfile.objects.create(
+            user=existing,
+            use_google_login=True,
+            allow_external_google_email=True,
+        )
+        adapter = SchoolGoogleAccountAdapter()
+        req = self.factory.get('/accounts/google/login/callback/')
+        sl = self._make_sociallogin('antigluk@gmail.com', 'Тарас', 'Шевченко')
+        adapter.pre_social_login(req, sl)  # Should not raise ImmediateHttpResponse
+
     def test_adapter_prompts_link_when_similar_user_exists(self):
         existing = User.objects.create_user(
             username='tshevchenko1',

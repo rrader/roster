@@ -706,11 +706,14 @@ def google_login_complete(request):
             'google_login_url': google_login_url,
         })
 
-    # Verify Google account email matches Django user email and school domain
+    # Verify Google account email matches Django user email and school domain (or whitelisted external email)
     try:
         social_account = the_user.socialaccount_set.filter(provider='google').first()
         google_email = (social_account.extra_data.get('email') if social_account else '') or the_user.email
-        if not google_email.lower().endswith(f'@{allowed_domain}'):
+        is_whitelisted_external = bool(
+            getattr(getattr(the_user, 'profile', None), 'allow_external_google_email', False)
+        )
+        if not google_email.lower().endswith(f'@{allowed_domain}') and not is_whitelisted_external:
             return render(request, 'index.html', {
                 'error': True,
                 'errortext': f'Дозволено вхід лише через шкільний Google-акаунт (@{allowed_domain}).',

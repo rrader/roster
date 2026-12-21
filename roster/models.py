@@ -108,6 +108,11 @@ class UserProfile(models.Model):
         verbose_name="Використовувати Google Login",
         help_text="Дозволити студенту входити через Google акаунт"
     )
+    allow_external_google_email = models.BooleanField(
+        default=False,
+        verbose_name="Дозволити зовнішній Google email",
+        help_text="Дозволити вхід через Google з поштою не з шкільного домену (наприклад, @gmail.com)"
+    )
     
     class Meta:
         verbose_name = "Профіль користувача"
