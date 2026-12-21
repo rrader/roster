@@ -62,13 +62,14 @@ class GoogleAuthAndAccessKeyTests(TestCase):
         self.client = Client()
         self.factory = RequestFactory()
 
-    def test_index_without_access_key_shows_only_google(self):
+    def test_index_without_access_key_shows_google_and_code_button(self):
         resp = self.client.get('/')
         self.assertEqual(resp.status_code, 200)
         html = resp.content.decode('utf-8')
         self.assertIn('/accounts/google/login/', html)
-        self.assertNotIn('name="surname"', html)
-        self.assertNotIn('name="access_key"', html)
+        self.assertIn('show-code-login-btn', html)
+        self.assertIn('id="code-login-wrapper" style="display: none;"', html)
+        self.assertIn('name="access_key"', html)
 
     def test_index_with_valid_access_key_shows_form(self):
         resp = self.client.get(f'/?access_key={settings.ACCESS_KEY}')

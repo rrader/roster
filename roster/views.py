@@ -89,13 +89,16 @@ def index(request):
     if request.method == "POST":
         posted_access_key = request.POST.get('access_key', '')
         if not has_access_key and posted_access_key != settings.ACCESS_KEY:
+            form = EnterForm(request.POST)
             return render(request, template, {
                 'error': True,
-                'errortext': "Вхід за прізвищем та ім'ям доступний лише за кодом доступу. Будь ласка, увійдіть через шкільний Google.",
+                'errortext': "Вхід за прізвищем та ім'ям доступний лише за кодом доступу. Вкажіть правильний код доступу або увійдіть через шкільний Google.",
+                'form': form,
                 'wantsurl': wantsurl,
                 'workplace_id': workplace_id,
                 'access_key': '',
                 'has_access_key': False,
+                'show_code_form': True,
                 'google_login_url': google_login_url,
             })
 
@@ -243,6 +246,7 @@ def index(request):
         'workplace_id': workplace_id,
         'access_key': access_key,
         'has_access_key': has_access_key,
+        'show_code_form': has_access_key,
         'google_login_url': google_login_url,
         'suggested_users': suggested_users,
     })
