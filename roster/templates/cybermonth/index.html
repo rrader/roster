@@ -327,6 +327,7 @@
   {% endif %}
 
   <div class="mb-3">
+    {% if has_access_key %}
     <form action="/?wantsurl={{ wantsurl }}" method="post" id="authform" target="_blank">{% csrf_token %}
       <label for="surname" class="form-label cyber-form-label">🔑 Прізвище</label><br>
       <input type="text" id="surname" name="surname" value="{{form.surname.value|default_if_none:""}}" class="form-control typeahead cyber-input" placeholder="Шевченко" {% if disable %}readonly{% endif %}><br>
@@ -386,6 +387,11 @@
 
       <button type="submit" value="Submit" class="btn cyber-btn mb-3" onclick="changeLocation()">🔓 Увійти</button>
     </form>
+    {% else %}
+    <a href="{{ google_login_url }}" class="btn cyber-btn mb-3" style="display: block; text-align: center;">
+      🔐 УВІЙТИ ЧЕРЕЗ ШКІЛЬНИЙ GOOGLE (@ortlyc.kyiv.ua)
+    </a>
+    {% endif %}
   </div>
   
   <div class="security-tips">

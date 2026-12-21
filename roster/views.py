@@ -8,33 +8,31 @@ from collections import defaultdict
 import requests
 from dotenv import load_dotenv
 
+from django.contrib.auth import login as auth_login
 from django.contrib.auth.models import User
 from django.db import models
 from django.http import JsonResponse
 from django.shortcuts import render, redirect
 from django.utils.translation import activate
 from django.conf import settings
-from translitua import translit
+from allauth.socialaccount.models import SocialAccount, SocialLogin
 
 from roster.forms import EnterForm, KeyForm
 
 from fuzzy_match import algorithims
 
-from roster.models import WorkplaceUserPlacement, StudentGroup
+from roster.models import WorkplaceUserPlacement, StudentGroup, UserProfile
 from roster.group_forms import StudentGroupForm, AddStudentToGroupForm
+from roster.utils import (
+    build_google_login_url,
+    get_allowed_google_domain,
+    make_username,
+    mask_email,
+)
 
 logger = logging.getLogger(__name__)
 
 load_dotenv()
-
-
-def make_username(name, surname, uid):
-    # convert to lowercase, latin and remove spaces
-    name_c = translit(name.lower().replace(' ', ''))
-    surname_c = translit(surname.lower().replace(' ', ''))
-
-    username = ''.join(c for c in f"{name_c[0]}{surname_c}" if c.isalpha()) + f"{uid}"
-    return username
 
 
 def try_fuzzy_match(form):
@@ -85,8 +83,22 @@ def index(request):
 
     if access_key != settings.ACCESS_KEY:
         access_key = ''
+    has_access_key = bool(access_key)
+    google_login_url = build_google_login_url(workplace_id=workplace_id, wantsurl=wantsurl)
 
     if request.method == "POST":
+        posted_access_key = request.POST.get('access_key', '')
+        if not has_access_key and posted_access_key != settings.ACCESS_KEY:
+            return render(request, template, {
+                'error': True,
+                'errortext': "Вхід за прізвищем та ім'ям доступний лише за кодом доступу. Будь ласка, увійдіть через шкільний Google.",
+                'wantsurl': wantsurl,
+                'workplace_id': workplace_id,
+                'access_key': '',
+                'has_access_key': False,
+                'google_login_url': google_login_url,
+            })
+
         form = EnterForm(request.POST)
         if form.is_valid():
             if form.cleaned_data['uid'] and form.cleaned_data['uid'] > 0:
@@ -155,14 +167,19 @@ def index(request):
                         'wantsurl': wantsurl,
                         'workplace_id': workplace_id,
                         'access_key': access_key,
+                        'has_access_key': has_access_key,
+                        'google_login_url': google_login_url,
                     })
                 
                 # Check if user has Google login enabled
                 try:
                     if the_user.profile.use_google_login:
                         # Redirect to Google OAuth
-                        google_url = f'/accounts/google/login/?process=login&next=/google_login_complete/?workplace_id={workplace_id}&wantsurl={wantsurl}&email={the_user.email}'
-                        return redirect(google_url)
+                        return redirect(build_google_login_url(
+                            workplace_id=workplace_id,
+                            wantsurl=wantsurl,
+                            email=the_user.email,
+                        ))
                 except:
                     # No profile, continue with normal flow
                     pass
@@ -183,6 +200,8 @@ def index(request):
                             'wantsurl': wantsurl,
                             'workplace_id': workplace_id,
                             'access_key': access_key,
+                            'has_access_key': has_access_key,
+                            'google_login_url': google_login_url,
                         })
 
                     placement = WorkplaceUserPlacement.objects.create(user=the_user, workplace_id=workplace_id)
@@ -200,21 +219,31 @@ def index(request):
                 'wantsurl': wantsurl,
                 'workplace_id': workplace_id,
                 'access_key': access_key,
+                'has_access_key': has_access_key,
+                'google_login_url': google_login_url,
             })
 
     else:
         form = EnterForm()
 
-    # Get suggested users for fast login if workplace_id is present
+    # Get suggested users for fast login if workplace_id is present and access key is valid
     suggested_users = []
-    if workplace_id:
+    if workplace_id and has_access_key:
         suggested_users = get_suggested_users_for_workplace(workplace_id)
+        for u in suggested_users:
+            u.google_login_url = build_google_login_url(
+                workplace_id=workplace_id,
+                wantsurl=wantsurl,
+                email=u.email,
+            )
 
     response = render(request, template, {
         "form": form,
         'wantsurl': wantsurl,
         'workplace_id': workplace_id,
         'access_key': access_key,
+        'has_access_key': has_access_key,
+        'google_login_url': google_login_url,
         'suggested_users': suggested_users,
     })
 
@@ -640,62 +669,167 @@ def group_remove_student(request, group_id, user_id):
 
 
 def google_login_complete(request):
-    """Handle completion of Google OAuth login and redirect to Moodle"""
+    """Handle completion of Google OAuth login and redirect to Moodle."""
     activate('uk')
-    
+
+    workplace_id = request.GET.get('workplace_id') or request.COOKIES.get('WorkplaceId', '')
+    wantsurl = request.GET.get('wantsurl', '')
+    expected_email = request.GET.get('email', '')
+    google_login_url = build_google_login_url(workplace_id=workplace_id, wantsurl=wantsurl)
+
     # Check if user is authenticated via Google
     if not request.user.is_authenticated:
         return render(request, 'index.html', {
             'error': True,
             'errortext': 'Помилка автентифікації через Google',
+            'has_access_key': False,
+            'workplace_id': workplace_id,
+            'wantsurl': wantsurl,
+            'google_login_url': google_login_url,
         })
-    
+
     the_user = request.user
-    
-    # Get parameters from URL
-    workplace_id = request.GET.get('workplace_id', '')
-    wantsurl = request.GET.get('wantsurl', '')
-    expected_email = request.GET.get('email', '')
-    
-    # Verify this is the expected user
-    if expected_email and the_user.email != expected_email:
+    allowed_domain = get_allowed_google_domain()
+
+    # Verify this is the expected user when a specific email was requested
+    if expected_email and the_user.email.lower() != expected_email.lower():
         return render(request, 'index.html', {
             'error': True,
             'errortext': f'Ви увійшли як {the_user.email}, але очікувався {expected_email}',
+            'has_access_key': False,
+            'workplace_id': workplace_id,
+            'wantsurl': wantsurl,
+            'google_login_url': google_login_url,
         })
 
-    # Verify Google account email matches Django user email
+    # Verify Google account email matches Django user email and school domain
     try:
         social_account = the_user.socialaccount_set.filter(provider='google').first()
-        if social_account:
-            google_email = social_account.extra_data.get('email')
-            if google_email and google_email != the_user.email:
-                return render(request, 'index.html', {
-                    'error': True,
-                    'errortext': f'Email Google акаунту ({google_email}) не співпадає з вашим email ({the_user.email})',
-                })
-    except Exception as e:
-        logger.error(f"Error checking Google email: {e}")
-    
-    # Check if user has Google login enabled
-    try:
-        if not the_user.profile.use_google_login:
+        google_email = (social_account.extra_data.get('email') if social_account else '') or the_user.email
+        if not google_email.lower().endswith(f'@{allowed_domain}'):
             return render(request, 'index.html', {
                 'error': True,
-                'errortext': 'Google login не увімкнено для цього користувача',
+                'errortext': f'Дозволено вхід лише через шкільний Google-акаунт (@{allowed_domain}).',
+                'has_access_key': False,
+                'workplace_id': workplace_id,
+                'wantsurl': wantsurl,
+                'google_login_url': google_login_url,
             })
-    except:
-        # No profile - this shouldn't happen in normal flow
-        return render(request, 'index.html', {
-            'error': True,
-            'errortext': 'Google login не увімкнено для цього користувача',
-        })
-    
-    # Create WorkplaceUserPlacement record
+        if social_account and google_email and google_email.lower() != the_user.email.lower():
+            return render(request, 'index.html', {
+                'error': True,
+                'errortext': f'Email Google акаунту ({google_email}) не співпадає з вашим email ({the_user.email})',
+                'has_access_key': False,
+                'workplace_id': workplace_id,
+                'wantsurl': wantsurl,
+                'google_login_url': google_login_url,
+            })
+    except Exception as e:
+        logger.error(f"Error checking Google email: {e}")
+
+    UserProfile.objects.update_or_create(user=the_user, defaults={'use_google_login': True})
+
     if workplace_id:
-        placement = WorkplaceUserPlacement.objects.create(user=the_user, workplace_id=workplace_id)
-        placement.save()
-    
-    # Redirect to Moodle
+        allowed, error_msg = check_group_constraints(the_user, workplace_id)
+        if not allowed:
+            return render(request, 'index.html', {
+                'error': True,
+                'errortext': error_msg,
+                'has_access_key': False,
+                'workplace_id': workplace_id,
+                'wantsurl': wantsurl,
+                'google_login_url': google_login_url,
+            })
+        WorkplaceUserPlacement.objects.create(user=the_user, workplace_id=workplace_id)
+
     url = moodle_auth(the_user.first_name, the_user.last_name, the_user.username, the_user.email, wantsurl)
     return redirect(url)
+
+
+def google_link_account(request):
+    """Prompt student to link Google login with an existing similar account or confirm new account."""
+    activate('uk')
+    pending = request.session.get('pending_google_login')
+    if not pending:
+        return redirect('index')
+
+    candidate_ids = pending.get('candidate_ids', [])
+    candidates = list(User.objects.filter(id__in=candidate_ids))
+    candidates_by_id = {u.id: u for u in candidates}
+    ordered_candidates = [candidates_by_id[uid] for uid in candidate_ids if uid in candidates_by_id]
+    for u in ordered_candidates:
+        u.masked_email = mask_email(u.email)
+
+    error_msg = ''
+    if request.method == 'POST':
+        selected_raw = request.POST.get('uid', '').strip()
+        try:
+            selected_uid = int(selected_raw)
+        except (TypeError, ValueError):
+            selected_uid = -1
+
+        if selected_uid > 0 and selected_uid in candidates_by_id:
+            target_user = candidates_by_id[selected_uid]
+            target_user.email = pending['email']
+            target_user.save(update_fields=['email'])
+            UserProfile.objects.update_or_create(user=target_user, defaults={'use_google_login': True})
+        elif selected_uid == 0:
+            first_name = (request.POST.get('first_name') or pending.get('first_name') or '').strip()
+            last_name = (request.POST.get('last_name') or pending.get('last_name') or '').strip()
+            if not first_name or not last_name:
+                error_msg = "Будь ласка, вкажіть прізвище та ім'я для нового акаунта."
+                return render(request, 'google_link_account.html', {
+                    'pending': pending,
+                    'candidates': ordered_candidates,
+                    'error': True,
+                    'errortext': error_msg,
+                })
+
+            target_user = User.objects.create_user(
+                first_name=first_name,
+                last_name=last_name,
+                username=str(uuid.uuid4()),
+                email=pending['email'],
+            )
+            target_user.username = make_username(first_name, last_name, target_user.id)
+            target_user.save(update_fields=['username'])
+            UserProfile.objects.update_or_create(user=target_user, defaults={'use_google_login': True})
+        else:
+            error_msg = 'Будь ласка, оберіть один із варіантів.'
+            return render(request, 'google_link_account.html', {
+                'pending': pending,
+                'candidates': ordered_candidates,
+                'error': True,
+                'errortext': error_msg,
+            })
+
+        # Connect SocialAccount and log user in
+        try:
+            sociallogin = SocialLogin.deserialize(pending['sociallogin'])
+            if not SocialAccount.objects.filter(
+                provider=sociallogin.account.provider,
+                uid=sociallogin.account.uid,
+            ).exists():
+                sociallogin.connect(request, target_user)
+        except Exception as e:
+            logger.warning(f"Failed to deserialize/connect SocialLogin, falling back to direct SocialAccount link: {e}")
+            extra = (pending.get('sociallogin') or {}).get('account', {}).get('extra_data', {})
+            uid_val = (pending.get('sociallogin') or {}).get('account', {}).get('uid')
+            if uid_val:
+                SocialAccount.objects.get_or_create(
+                    provider='google',
+                    uid=uid_val,
+                    defaults={'user': target_user, 'extra_data': extra},
+                )
+
+        auth_login(request, target_user, backend='django.contrib.auth.backends.ModelBackend')
+        next_url = pending.get('next') or '/google_login_complete/'
+        request.session.pop('pending_google_login', None)
+        return redirect(next_url)
+
+    return render(request, 'google_link_account.html', {
+        'pending': pending,
+        'candidates': ordered_candidates,
+        'error': bool(error_msg),
+        'errortext': error_msg,
+    })

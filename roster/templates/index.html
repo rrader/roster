@@ -33,6 +33,7 @@
   {% endif %}
 
   <div class="mb-3">
+    {% if has_access_key %}
     <form action="/?wantsurl={{ wantsurl }}" method="post" id="authform" target="_blank">{% csrf_token %}
 
       {% if suggested_users and not proposed_users and not ask_new_account %}
@@ -43,7 +44,7 @@
       <div style="display: flex; flex-wrap: wrap; gap: 10px; margin-bottom: 25px;">
         {% for user in suggested_users %}
         {% if user.profile.use_google_login %}
-        <a href="/accounts/google/login/?process=login&next=/google_login_complete/?workplace_id={{ workplace_id }}&wantsurl={{ wantsurl }}&email={{ user.email }}"
+        <a href="{{ user.google_login_url }}"
           class="btn daily-btn"
           style="flex: 1; min-width: 150px; background: linear-gradient(45deg, #4285f4, #34a853) !important;">
           <img src="https://www.google.com/favicon.ico" alt="G" style="width: 16px; height: 16px; margin-right: 5px;">
@@ -70,14 +71,7 @@
       <input type="text" id="name" name="name" value="{{form.name.value|default_if_none:""}}"
         class="form-control daily-input" placeholder="Тарас" {% if disable %}readonly{% endif %}><br>
       <input type="hidden" id="workplace_id" name="workplace_id" value="{{workplace_id}}">
-
-      {% if access_key %}
       <input type="hidden" id="access_key" name="access_key" value="{{access_key}}">
-      {% else %}
-      <label for="access_key" class="form-label daily-form-label">🔑 Ключ доступу</label><br>
-      <input type="text" id="access_key" name="access_key" value="{{form.access_key.value|default_if_none:""}}"
-        class="form-control daily-input" placeholder="******" {% if disable %}readonly{% endif %}><br>
-      {% endif %}
 
       {% if proposed_users %}
 
@@ -127,6 +121,23 @@
 
       <button type="submit" value="Submit" class="btn daily-btn mb-3" onclick="changeLocation()">🚀 Увійти</button>
     </form>
+
+    <hr style="border-color: rgba(255,255,255,0.2); margin: 20px 0;">
+    <a href="{{ google_login_url }}" class="btn daily-btn mb-2"
+      style="display: block; text-align: center; background: linear-gradient(45deg, #4285f4, #34a853) !important;">
+      <img src="https://www.google.com/favicon.ico" alt="G" style="width: 18px; height: 18px; margin-right: 8px; vertical-align: text-bottom;">
+      Увійти через шкільний Google (@ortlyc.kyiv.ua)
+    </a>
+    {% else %}
+    <div class="daily-check-label" style="margin-bottom: 20px; text-align: center;">
+      Для входу в Moodle використовуйте шкільний Google-акаунт <strong>@ortlyc.kyiv.ua</strong>.
+    </div>
+    <a href="{{ google_login_url }}" class="btn daily-btn mb-3"
+      style="display: block; text-align: center; background: linear-gradient(45deg, #4285f4, #34a853) !important;">
+      <img src="https://www.google.com/favicon.ico" alt="G" style="width: 18px; height: 18px; margin-right: 8px; vertical-align: text-bottom;">
+      Увійти через шкільний Google (@ortlyc.kyiv.ua)
+    </a>
+    {% endif %}
   </div>
 </div>
 

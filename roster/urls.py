@@ -38,4 +38,5 @@ urlpatterns = [
     
     # Google OAuth
     path("google_login_complete/", views.google_login_complete, name='google_login_complete'),
+    path("google_link_account/", views.google_link_account, name='google_link_account'),
 ] + static(settings.STATIC_URL, document_root=settings.STATIC_ROOT)

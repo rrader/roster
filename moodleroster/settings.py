@@ -217,10 +217,12 @@ AUTHENTICATION_BACKENDS = [
 ACCOUNT_AUTHENTICATION_METHOD = 'email'
 ACCOUNT_EMAIL_REQUIRED = True
 ACCOUNT_USERNAME_REQUIRED = False
-SOCIALACCOUNT_AUTO_SIGNUP = False  # Only existing users can login via Google
+SOCIALACCOUNT_AUTO_SIGNUP = True
 SOCIALACCOUNT_EMAIL_VERIFICATION = 'none'
 SOCIALACCOUNT_EMAIL_AUTHENTICATION = True  # Allow login if email matches
 SOCIALACCOUNT_EMAIL_AUTHENTICATION_AUTO_CONNECT = True  # Auto-link if email matches
+SOCIALACCOUNT_ADAPTER = 'roster.adapters.SchoolGoogleAccountAdapter'
+GOOGLE_ALLOWED_DOMAIN = 'ortlyc.kyiv.ua'
 
 # Google OAuth settings
 SOCIALACCOUNT_PROVIDERS = {
@@ -231,6 +233,7 @@ SOCIALACCOUNT_PROVIDERS = {
         ],
         'AUTH_PARAMS': {
             'access_type': 'online',
+            'hd': GOOGLE_ALLOWED_DOMAIN,
         },
         'APP': {
             'client_id': os.environ.get('GOOGLE_OAUTH_CLIENT_ID', ''),

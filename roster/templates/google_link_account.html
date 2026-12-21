@@ -1,0 +1,66 @@
+{% extends "base.html" %}
+
+{% block content %}
+<div class="daily-container" style="background: var(--bg-gradient);">
+  <h1 class="daily-title">Підтвердження акаунта</h1>
+  <p class="daily-subtitle">
+    Ви увійшли через Google як <strong>{{ pending.email }}</strong>
+    ({{ pending.last_name }} {{ pending.first_name }}).
+  </p>
+
+  {% if error %}
+  <div class="alert daily-alert" role="alert">
+    <strong>⚠️ Помилка!</strong>
+    <ul class="errorlist">
+      <li>{{ errortext }}</li>
+    </ul>
+  </div>
+  {% endif %}
+
+  <form action="{% url 'google_link_account' %}" method="post">
+    {% csrf_token %}
+
+    <div class="daily-check-label" style="margin-bottom: 15px;">
+      <strong>🔍 Знайдено схожий існуючий акаунт. Якщо це ви — зв'яжіть його, щоб зберегти ваші оцінки та групи:</strong>
+    </div>
+
+    {% for puser in candidates %}
+    <div class="form-check daily-radio" style="margin-bottom: 10px;">
+      <input class="form-check-input" type="radio" name="uid" id="candidateUser{{ puser.id }}" value="{{ puser.id }}" {% if forloop.first %}checked{% endif %} onchange="toggleNewFields()">
+      <label class="form-check-label daily-check-label" for="candidateUser{{ puser.id }}">
+        {{ puser.last_name }} {{ puser.first_name }}
+        {% if puser.masked_email %}
+        <span style="opacity: 0.8; font-size: 0.9em;">({{ puser.masked_email }})</span>
+        {% endif %}
+      </label>
+    </div>
+    {% endfor %}
+
+    <div class="form-check daily-radio" style="margin-top: 15px; margin-bottom: 15px;">
+      <input class="form-check-input" type="radio" name="uid" id="candidateUserNEW" value="0" onchange="toggleNewFields()">
+      <label class="form-check-label daily-check-label" for="candidateUserNEW">
+        Ні, це не я — створити новий акаунт
+      </label>
+    </div>
+
+    <div id="newAccountFields" style="display: none; margin-bottom: 20px;">
+      <label for="last_name" class="form-label daily-form-label">👤 Прізвище (українською)</label>
+      <input type="text" id="last_name" name="last_name" value="{{ pending.last_name }}" class="form-control daily-input mb-2">
+      <label for="first_name" class="form-label daily-form-label">✨ Ім'я (українською)</label>
+      <input type="text" id="first_name" name="first_name" value="{{ pending.first_name }}" class="form-control daily-input">
+    </div>
+
+    <button type="submit" class="btn daily-btn mb-3">✅ Продовжити</button>
+    <a href="{% url 'index' %}" class="btn btn-secondary mb-3"
+      style="background: linear-gradient(45deg, #666, #999) !important; color: #fff !important; display: block; text-align: center;">⬅️ Скасувати</a>
+  </form>
+</div>
+
+<script>
+  function toggleNewFields() {
+    var createNew = document.getElementById('candidateUserNEW').checked;
+    document.getElementById('newAccountFields').style.display = createNew ? 'block' : 'none';
+  }
+  toggleNewFields();
+</script>
+{% endblock %}
