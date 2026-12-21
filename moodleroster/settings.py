@@ -27,7 +27,7 @@ SECRET_KEY = 'django-insecure-f@ma$_^0@^7)edrprt@ig-qra+()0en7@qxelp)yox*eskb&m8
 DEBUG = True
 
 BASE_DOMAIN = 'rmn.pp.ua'
-CLASSROOM_URL = 'https://class.rmn.pp.ua/lesson'
+CLASSROOM_URL = 'https://students.rmn.pp.ua/'
 ALLOWED_HOSTS = [f'students.{BASE_DOMAIN}', '127.0.0.1', 'localhost']
 CSRF_TRUSTED_ORIGINS = [f'https://students.{BASE_DOMAIN}', f'https://class.{BASE_DOMAIN}']
 CSRF_COOKIE_DOMAIN = f'.{BASE_DOMAIN}'
