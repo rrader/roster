@@ -173,19 +173,6 @@ def index(request):
                         'has_access_key': has_access_key,
                         'google_login_url': google_login_url,
                     })
-                
-                # Check if user has Google login enabled
-                try:
-                    if the_user.profile.use_google_login:
-                        # Redirect to Google OAuth
-                        return redirect(build_google_login_url(
-                            workplace_id=workplace_id,
-                            wantsurl=wantsurl,
-                            email=the_user.email,
-                        ))
-                except:
-                    # No profile, continue with normal flow
-                    pass
 
             if the_user.username == 'admin':
                 response = redirect(f'/key_required/{the_user.id}/')
