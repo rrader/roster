@@ -54,43 +54,59 @@ def _norm_variants(text):
     return {cleaned, translit(cleaned).lower()}
 
 
-def find_similar_users_for_google(first_name, last_name, limit=5):
-    """Find existing users whose name/surname closely matches Google profile names."""
+def find_similar_users_for_google(first_name, last_name, email='', limit=5):
+    """Find existing users whose name/surname or email local-part closely matches Google profile."""
     first_variants = _norm_variants(first_name)
     last_variants = _norm_variants(last_name)
-    if not first_variants and not last_variants:
+    google_email = (email or '').strip().lower()
+    google_local = google_email.split('@', 1)[0] if '@' in google_email else google_email
+
+    if not first_variants and not last_variants and not google_local:
         return []
 
     scored = []
     for user in User.objects.exclude(username='admin').only('id', 'first_name', 'last_name', 'email'):
         u_first_variants = _norm_variants(user.first_name)
         u_last_variants = _norm_variants(user.last_name)
-        if not u_first_variants and not u_last_variants:
-            continue
+        u_email = (user.email or '').strip().lower()
+        u_local = u_email.split('@', 1)[0] if '@' in u_email else u_email
 
-        best_last = 0.0
-        for lv in last_variants:
-            for ulv in u_last_variants:
-                best_last = max(best_last, algorithims.levenshtein(lv, ulv))
+        name_score = 0.0
+        if (first_variants or last_variants) and (u_first_variants or u_last_variants):
+            best_last = 0.0
+            for lv in last_variants:
+                for ulv in u_last_variants:
+                    best_last = max(best_last, algorithims.levenshtein(lv, ulv))
 
-        best_first = 0.0
-        for fv in first_variants:
-            for ufv in u_first_variants:
-                best_first = max(best_first, algorithims.levenshtein(fv, ufv))
+            best_first = 0.0
+            for fv in first_variants:
+                for ufv in u_first_variants:
+                    best_first = max(best_first, algorithims.levenshtein(fv, ufv))
 
-        # Strong surname match + reasonable first name match, or swapped order (e.g. Google First/Last swapped)
-        swapped_last = 0.0
-        swapped_first = 0.0
-        for lv in last_variants:
-            for ufv in u_first_variants:
-                swapped_last = max(swapped_last, algorithims.levenshtein(lv, ufv))
-        for fv in first_variants:
-            for ulv in u_last_variants:
-                swapped_first = max(swapped_first, algorithims.levenshtein(fv, ulv))
+            # Strong surname match + reasonable first name match, or swapped order (e.g. Google First/Last swapped)
+            swapped_last = 0.0
+            swapped_first = 0.0
+            for lv in last_variants:
+                for ufv in u_first_variants:
+                    swapped_last = max(swapped_last, algorithims.levenshtein(lv, ufv))
+            for fv in first_variants:
+                for ulv in u_last_variants:
+                    swapped_first = max(swapped_first, algorithims.levenshtein(fv, ulv))
 
-        direct_score = (best_last * 0.6 + best_first * 0.4) if (best_last >= 0.65 and best_first >= 0.55) else 0.0
-        swapped_score = (swapped_last * 0.6 + swapped_first * 0.4) if (swapped_last >= 0.75 and swapped_first >= 0.75) else 0.0
-        score = max(direct_score, swapped_score)
+            direct_score = (best_last * 0.6 + best_first * 0.4) if (best_last >= 0.65 and best_first >= 0.55) else 0.0
+            swapped_score = (swapped_last * 0.6 + swapped_first * 0.4) if (swapped_last >= 0.75 and swapped_first >= 0.75) else 0.0
+            name_score = max(direct_score, swapped_score)
+
+        email_score = 0.0
+        if google_local and u_local:
+            local_sim = algorithims.levenshtein(google_local, u_local)
+            full_sim = algorithims.levenshtein(google_email, u_email) if (google_email and u_email) else 0.0
+            if local_sim >= 0.72 or full_sim >= 0.80:
+                email_score = max(local_sim, full_sim)
+
+        score = max(name_score, email_score)
+        if name_score > 0 and email_score > 0:
+            score = min(1.0, score + 0.05)
 
         if score > 0:
             scored.append((user, score))

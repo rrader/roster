@@ -56,7 +56,7 @@ class SchoolGoogleAccountAdapter(DefaultSocialAccountAdapter):
 
         first_name = (sociallogin.account.extra_data.get('given_name') or sociallogin.user.first_name or '').strip()
         last_name = (sociallogin.account.extra_data.get('family_name') or sociallogin.user.last_name or '').strip()
-        candidates = find_similar_users_for_google(first_name, last_name)
+        candidates = find_similar_users_for_google(first_name, last_name, email=email)
 
         if candidates:
             request.session['pending_google_login'] = {

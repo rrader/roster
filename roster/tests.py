@@ -116,6 +116,17 @@ class GoogleAuthAndAccessKeyTests(TestCase):
         self.assertEqual(find_similar_users_for_google('Тарас', 'Шевченко'), [u])
         self.assertEqual(find_similar_users_for_google('Taras', 'Shevchenko'), [u])
 
+    def test_find_similar_users_by_fuzzy_email(self):
+        u = User.objects.create_user(
+            username='ipetrenko2',
+            first_name='Іван',
+            last_name='Петренко',
+            email='i.petrenko@gmail.com',
+        )
+        # Even if Google display name is unrelated/missing, fuzzy email match finds the user
+        self.assertEqual(find_similar_users_for_google('User', 'Unknown', email='i.petrenko@ortlyc.kyiv.ua'), [u])
+        self.assertEqual(find_similar_users_for_google('User', 'Unknown', email='i.petrnko@ortlyc.kyiv.ua'), [u])
+
     def _make_sociallogin(self, email, first_name, last_name, uid='google-uid-1'):
         user = User(email=email, first_name=first_name, last_name=last_name)
         account = SocialAccount(
