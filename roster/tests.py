@@ -165,6 +165,44 @@ class GoogleAuthAndAccessKeyTests(TestCase):
         self.assertEqual(ctx.exception.response.status_code, 302)
         self.assertEqual(req.session['pending_google_login']['candidate_ids'], [dup_user.id, old_user.id])
 
+    def test_sync_moodle_avatar_uploads_once_per_picture_url(self):
+        from unittest.mock import MagicMock, patch
+        from roster.views import sync_moodle_avatar
+
+        u = User.objects.create_user(
+            username='kivan379',
+            first_name='Іван',
+            last_name='Коновалов',
+            email='i.konovalov@ortlyc.kyiv.ua',
+        )
+        pic_url = 'https://lh3.googleusercontent.com/a/test-avatar=s96-c'
+        SocialAccount.objects.create(
+            user=u,
+            provider='google',
+            uid='g-uid-379',
+            extra_data={'email': u.email, 'picture': pic_url},
+        )
+
+        img_resp = MagicMock(content=b'jpegbytes', headers={'Content-Type': 'image/jpeg'})
+        users_resp = MagicMock()
+        users_resp.json.return_value = [{'id': 387}]
+        upload_resp = MagicMock()
+        upload_resp.json.return_value = [{'itemid': 999111}]
+        upd_resp = MagicMock()
+        upd_resp.json.return_value = {'success': True}
+
+        with patch.dict('os.environ', {'MOODLE_URL': 'https://moodle.rmn.pp.ua', 'MOODLE_TOKEN': 'tok'}), \
+             patch('roster.views.requests.get', return_value=img_resp) as m_get, \
+             patch('roster.views.requests.post', side_effect=[users_resp, upload_resp, upd_resp]) as m_post:
+            self.assertTrue(sync_moodle_avatar(u))
+            self.assertEqual(m_get.call_count, 1)
+            self.assertEqual(m_post.call_count, 3)
+
+            # Second call with same picture URL skips without network calls
+            self.assertFalse(sync_moodle_avatar(u))
+            self.assertEqual(m_get.call_count, 1)
+            self.assertEqual(m_post.call_count, 3)
+
     def _make_sociallogin(self, email, first_name, last_name, uid='google-uid-1'):
         user = User(email=email, first_name=first_name, last_name=last_name)
         account = SocialAccount(

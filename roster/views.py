@@ -310,6 +310,76 @@ def moodle_auth(name, surname, username, email, wantsurl):
         raise ValueError(e)
 
 
+def sync_moodle_avatar(user):
+    """Sync the user's Google profile picture to Moodle if new or changed."""
+    try:
+        from allauth.socialaccount.models import SocialAccount
+
+        social = SocialAccount.objects.filter(user=user, provider='google').order_by('-last_login').first()
+        picture_url = ((social.extra_data or {}).get('picture') or '').strip() if social else ''
+        if not picture_url:
+            return False
+
+        profile, _ = UserProfile.objects.get_or_create(user=user)
+        if profile.synced_google_avatar_url == picture_url:
+            return False
+
+        domainname = os.environ.get('MOODLE_URL', '').rstrip('/')
+        token = os.environ.get('MOODLE_TOKEN', '')
+        if not domainname or not token:
+            return False
+
+        img_resp = requests.get(picture_url, timeout=5)
+        img_resp.raise_for_status()
+        content_type = img_resp.headers.get('Content-Type', 'image/jpeg')
+        ext = 'png' if 'png' in content_type else 'jpg'
+
+        users_resp = requests.post(
+            f'{domainname}/webservice/rest/server.php',
+            params={
+                'wstoken': token,
+                'wsfunction': 'core_user_get_users_by_field',
+                'moodlewsrestformat': 'json',
+            },
+            data={'field': 'username', 'values[0]': user.username},
+            timeout=5,
+        )
+        users_data = users_resp.json()
+        if not isinstance(users_data, list) or not users_data:
+            return False
+        moodle_uid = users_data[0]['id']
+
+        upload_resp = requests.post(
+            f'{domainname}/webservice/upload.php',
+            params={'token': token, 'filearea': 'draft'},
+            files={'file_1': (f'avatar.{ext}', img_resp.content, content_type)},
+            timeout=10,
+        )
+        upload_data = upload_resp.json()
+        if not isinstance(upload_data, list) or not upload_data or 'itemid' not in upload_data[0]:
+            return False
+        draft_itemid = upload_data[0]['itemid']
+
+        upd_resp = requests.post(
+            f'{domainname}/webservice/rest/server.php',
+            params={
+                'wstoken': token,
+                'wsfunction': 'core_user_update_picture',
+                'moodlewsrestformat': 'json',
+            },
+            data={'draftitemid': draft_itemid, 'userid': moodle_uid},
+            timeout=5,
+        )
+        upd_data = upd_resp.json()
+        if isinstance(upd_data, dict) and upd_data.get('success'):
+            profile.synced_google_avatar_url = picture_url
+            profile.save(update_fields=['synced_google_avatar_url'])
+            return True
+    except Exception as e:
+        logger.warning(f"Could not sync Google avatar to Moodle for {user.username}: {e}")
+    return False
+
+
 def key_required(request, uid):
     activate('uk')
     wantsurl = request.GET.get('wantsurl', '')
@@ -737,6 +807,7 @@ def google_login_complete(request):
         WorkplaceUserPlacement.objects.create(user=the_user, workplace_id=workplace_id)
 
     url = moodle_auth(the_user.first_name, the_user.last_name, the_user.username, the_user.email, wantsurl)
+    sync_moodle_avatar(the_user)
     return redirect(url)
 
 

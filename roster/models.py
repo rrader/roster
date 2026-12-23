@@ -113,6 +113,12 @@ class UserProfile(models.Model):
         verbose_name="Дозволити зовнішній Google email",
         help_text="Дозволити вхід через Google з поштою не з шкільного домену (наприклад, @gmail.com)"
     )
+    synced_google_avatar_url = models.URLField(
+        max_length=500,
+        blank=True,
+        default='',
+        verbose_name="Синхронізований URL аватарки Google",
+    )
     
     class Meta:
         verbose_name = "Профіль користувача"
