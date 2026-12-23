@@ -127,6 +127,44 @@ class GoogleAuthAndAccessKeyTests(TestCase):
         self.assertEqual(find_similar_users_for_google('User', 'Unknown', email='i.petrenko@ortlyc.kyiv.ua'), [u])
         self.assertEqual(find_similar_users_for_google('User', 'Unknown', email='i.petrnko@ortlyc.kyiv.ua'), [u])
 
+    def test_find_similar_users_swapped_name_and_different_email(self):
+        u = User.objects.create_user(
+            username='ikonovalov374',
+            first_name='Іван',
+            last_name='Коновалов',
+            email='i.konovalov@ortlyc.kiev.ua',
+        )
+        self.assertEqual(
+            find_similar_users_for_google('Коновалов', 'Іван', email='i.konovalov@ortlyc.kyiv.ua'),
+            [u],
+        )
+        self.assertEqual(
+            find_similar_users_for_google('Коновалов', 'Іван', email='other.student@ortlyc.kyiv.ua'),
+            [u],
+        )
+
+    def test_adapter_prompts_link_when_exact_email_user_has_swapped_duplicate(self):
+        old_user = User.objects.create_user(
+            username='ikonovalov374',
+            first_name='Іван',
+            last_name='Коновалов',
+            email='i.konovalov@ortlyc.kiev.ua',
+        )
+        dup_user = User.objects.create_user(
+            username='kivan379',
+            first_name='Коновалов',
+            last_name='Іван',
+            email='i.konovalov@ortlyc.kyiv.ua',
+        )
+        adapter = SchoolGoogleAccountAdapter()
+        req = self.factory.get('/accounts/google/login/callback/')
+        req.session = self.client.session
+        sl = self._make_sociallogin('i.konovalov@ortlyc.kyiv.ua', 'Коновалов', 'Іван')
+        with self.assertRaises(ImmediateHttpResponse) as ctx:
+            adapter.pre_social_login(req, sl)
+        self.assertEqual(ctx.exception.response.status_code, 302)
+        self.assertEqual(req.session['pending_google_login']['candidate_ids'], [dup_user.id, old_user.id])
+
     def _make_sociallogin(self, email, first_name, last_name, uid='google-uid-1'):
         user = User(email=email, first_name=first_name, last_name=last_name)
         account = SocialAccount(
